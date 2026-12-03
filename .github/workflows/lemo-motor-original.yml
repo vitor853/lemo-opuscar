@@ -1,0 +1,59 @@
+name: Lemo - Motor Original 3D
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      LEMO_ANGLE: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias originais
+        run: |
+          npm ci --no-audit --no-fund
+          node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          node -e "console.log('Three.js:', require('three').REVISION); console.log('Playwright:',require('playwright-core/package.json').version)"
+      - name: Preparar demonstracao oficial
+        run: |
+          F=styles/precise-mechanism/demo/fonts
+          G=https://raw.githubusercontent.com/google/fonts/main/ofl
+          mkdir -p "$F" resultado
+          curl --retry 3 -fsSL "$G/inter/Inter%5Bopsz%2Cwght%5D.ttf" -o "$F/Inter-VF.ttf"
+          curl --retry 3 -fsSL "$G/notosanssc/NotoSansSC%5Bwght%5D.ttf" -o "$F/NotoSansSC-VF.ttf"
+          curl --retry 3 -fsSL "$G/ibmplexmono/IBMPlexMono-Medium.ttf" -o "$F/IBMPlexMono-Medium.ttf"
+          # Habilitar SwiftShader no Chromium dedicado do runner.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('core/render/browser.mjs')
+          s = p.read_text()
+          if '--enable-unsafe-swiftshader' not in s:
+              s = s.replace("'--enable-gpu',", "'--enable-gpu', '--enable-unsafe-swiftshader',")
+              p.write_text(s)
+          PY
+      - name: Renderizar quadros da demonstracao original
+        run: |
+          node core/render/still.mjs styles/precise-mechanism/demo 8.5 15 26 34 --out resultado --q nosubs
+      - name: Renderizar trecho oficial Full HD 60 FPS
+        run: |
+          node core/render/video.mjs styles/precise-mechanism/demo --q 'from=14&to=16&nosubs' --fps 60 --workers 1 --size 1920x1080 --out resultado/lemo-original-60fps.mp4
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames -show_entries format=duration -of json resultado/lemo-original-60fps.mp4 | tee resultado/verificacao.json
+          python3 - <<'PY'
+          import json
+          v = json.load(open('resultado/verificacao.json'))['streams'][0]
+          assert (v['width'],v['height']) == (1920,1080), v
+          assert v['avg_frame_rate'] == '60/1' and int(v['nb_read_frames']) == 120, v
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lemo-motor-original
+          path: resultado/
+          if-no-files-found: warn
