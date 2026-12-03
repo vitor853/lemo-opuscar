@@ -1,0 +1,58 @@
+name: Teste Lemo 3D
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LEMO_ANGLE: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright-core install --with-deps chromium-headless-shell
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Criar cena de teste 3D
+        run: |
+          mkdir -p films/teste-3d resultado
+          cat > films/teste-3d/index.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8">
+          <style>body{margin:0;background:#111827;overflow:hidden}canvas{display:block}</style>
+          <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+          </head><body><script type="module">
+          import * as THREE from 'three';
+          const renderer=new THREE.WebGLRenderer({antialias:true});
+          renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+          const scene=new THREE.Scene();scene.background=new THREE.Color(0x111827);
+          const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);camera.position.set(4,3,6);camera.lookAt(0,0,0);
+          scene.add(new THREE.HemisphereLight(0xffffff,0x52607a,2));
+          const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(3,5,4);scene.add(light);
+          const cube=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshStandardMaterial({color:0x36d6a0,roughness:.35}));scene.add(cube);
+          window.DUR=3;window.render=t=>{cube.rotation.set(.3,t*Math.PI*2/3,0);renderer.render(scene,camera)};window.render(0);window.READY=true;
+          </script></body></html>
+          HTML
+          # Permite WebGL por software no navegador dedicado deste runner.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('core/render/browser.mjs')
+          s=p.read_text()
+          p.write_text(s.replace("'--enable-gpu',", "'--enable-gpu', '--enable-unsafe-swiftshader',"))
+          PY
+      - name: Renderizar pelo motor original
+        run: |
+          node core/render/still.mjs films/teste-3d 0 1 --size 540x960 --out resultado
+          node core/render/video.mjs films/teste-3d --fps 12 --workers 1 --size 540x960 --out resultado/teste-3d.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration resultado/teste-3d.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teste-lemo-3d
+          path: resultado/
+          if-no-files-found: error
