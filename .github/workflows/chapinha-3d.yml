@@ -1,0 +1,146 @@
+name: Chapinha 3D - Conhecimento em Bits
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LEMO_ANGLE: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright-core install --with-deps chromium-headless-shell
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-numpy python3-scipy
+      - name: Montar filme 3D e trilha original
+        run: |
+          mkdir -p films/chapinha-3d resultado/previews
+          cat > films/chapinha-3d/index.html <<'HTML'
+          <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
+          *{box-sizing:border-box}body{margin:0;overflow:hidden;background:#101b32;color:#f4efd9;font-family:monospace}#stage{position:absolute;top:18%;height:58%;width:100%;background:#14223b}canvas{display:block;width:100%;height:100%;image-rendering:pixelated}#hud{position:absolute;inset:0;pointer-events:none}#brand{position:absolute;top:4.5%;left:7%;font-size:3.2vw;font-weight:bold;letter-spacing:.12em;color:#8de4c2}#count{position:absolute;top:4.5%;right:7%;font-size:3vw;color:#a9b8cf}#title{position:absolute;top:8.5%;left:7%;width:86%;font:bold 7.2vw/1.05 monospace;letter-spacing:-.04em;text-shadow:.35vw .35vw #050d1b}#tag{position:absolute;top:19%;left:7%;font-size:2.9vw;letter-spacing:.08em;background:#0d172c;border:2px solid #557593;padding:.9vw 1.6vw;color:#f4c66b}#label{position:absolute;transform:translate(-50%,-50%);font:bold 3.1vw monospace;background:#111c31;border:2px solid #f4c66b;padding:1.3vw 2vw;white-space:nowrap;color:#f4c66b}#lines{position:absolute;inset:0;width:100%;height:100%}#box{position:absolute;left:7%;right:7%;top:76.5%;padding:2.5vw 3.5vw;border:3px solid #7d9bb0;box-shadow:0 0 0 4px #0b1324;background:#16253d}#caption{font:bold 3.9vw/1.27 monospace;letter-spacing:-.035em}#sub{font:2.65vw/1.25 monospace;color:#91b5c4;margin-top:1.8vw}#foot{position:absolute;bottom:5.8%;left:7%;right:7%;font-size:2.6vw;color:#9faec4;display:flex;justify-content:space-between}#progress{height:.65vw;background:#344865;position:absolute;bottom:4.6%;left:7%;right:7%}#bar{height:100%;background:#7ee2b8}#meter{display:none;position:absolute;right:7%;top:25%;padding:1.4vw;border:2px solid #7ee2b8;background:#101b32;font:bold 3.5vw monospace;color:#7ee2b8}
+          </style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script></head><body><div id="stage"></div><div id="hud"><div id="brand">▦ CONHECIMENTO EM BITS</div><div id="count"></div><div id="title"></div><div id="tag"></div><svg id="lines"><path id="leader" fill="none" stroke="#f4c66b" stroke-width="3"/><circle id="dot" r="5" fill="#f4c66b"/></svg><div id="label"></div><div id="meter"></div><div id="box"><div id="caption"></div><div id="sub"></div></div><div id="foot"><span>TECNOLOGIA EM 45s</span><span>ESQUEMA ILUSTRATIVO</span></div><div id="progress"><div id="bar"></div></div></div><script type="module">
+          import * as T from 'three';
+          const stage=document.querySelector('#stage'), $=id=>document.getElementById(id), W=stage.clientWidth,H=stage.clientHeight;
+          const R=new T.WebGLRenderer({antialias:false});R.setPixelRatio(1);R.setSize(Math.round(W/3),Math.round(H/3),false);stage.appendChild(R.domElement);R.outputColorSpace=T.SRGBColorSpace;
+          const scene=new T.Scene();scene.background=new T.Color(0x14223b);const cam=new T.OrthographicCamera(-5,5,5,-5,.1,80);
+          scene.add(new T.HemisphereLight(0xfff3d9,0x415b82,2.0));const sun=new T.DirectionalLight(0xffe4b4,2.5);sun.position.set(-5,8,7);scene.add(sun);const rim=new T.DirectionalLight(0x8fc9ff,1.3);rim.position.set(4,0,-6);scene.add(rim);
+          const C={shell:0x35445b,trim:0x617b91,ceramic:0xead9ae,heat:0xff7d42,wire:0xe8bb4f,control:0x76bba8,sensor:0xab91e8,dark:0x19263a};
+          const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.85,metalness:0,flatShading:true});const materials={};for(const [k,v] of Object.entries(C))materials[k]=mat(v);
+          function mesh(g,m,p,x=0,y=0,z=0){const a=new T.Mesh(g,m);a.position.set(x,y,z);p.add(a);return a;}
+          function box(p,x,y,z,a,b,c,m,edge=false){const o=mesh(new T.BoxGeometry(a,b,c),m,p,x,y,z);if(edge){const l=new T.LineSegments(new T.EdgesGeometry(o.geometry),new T.LineBasicMaterial({color:0x1b293d,transparent:true,opacity:.48}));o.add(l)}return o;}
+          function group(p,x=0,y=0,z=0){const g=new T.Group();g.position.set(x,y,z);p.add(g);return g;}
+          function tube(p,pts,r,m){const curve=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));return mesh(new T.TubeGeometry(curve,Math.max(12,pts.length*4),r,6,false),m,p)}
+          const world=group(scene), machine=group(world), base=group(machine,-3.35,0,0), arms=[];
+          const heatMat=mat(C.heat), plateMat=mat(C.ceramic), ledMat=mat(0x7ee2b8);heatMat.emissive.setHex(0xff4a16);plateMat.emissive.setHex(0xff641e);ledMat.emissive.setHex(0x35c486);
+          for(const s of [-1,1]){const arm=group(base), frame=group(arm), cover=group(arm), heater=group(arm), plate=group(arm);arms.push({s,arm,frame,cover,heater,plate});
+           box(frame,3.45,s*.47,0,6.85,.28,1.35,materials.trim,true);box(frame,1.42,s*.28,0,2.7,.35,1.4,materials.shell,true);
+           box(cover,3.45,s*.75,0,6.85,.37,1.48,materials.shell,true);box(cover,3.45,s*.99,0,6.45,.12,1.3,materials.trim,true);box(cover,1.55,s*1.075,0,1.05,.12,.72,materials.dark,true);box(cover,1.55,s*1.15,0,.35,.035,.18,ledMat);
+           box(heater,4.88,s*.37,0,3.55,.16,1.05,materials.control,true);const serp=[];for(let i=0;i<11;i++){const x=3.28+i*.32;serp.push([x,s*.267,i%2?-.42:.42],[x+.12,s*.267,i%2?-.42:.42]);}tube(heater,serp,.065,heatMat);
+           box(plate,4.88,s*.145,0,3.7,.24,1.17,plateMat,true);box(plate,4.88,s*.035,0,3.5,.045,1.04,plateMat);
+          }
+          const hinge=mesh(new T.CylinderGeometry(.58,.58,1.53,12),materials.trim,base,0,0,0);hinge.rotation.x=Math.PI/2;const hingeDot=mesh(new T.CylinderGeometry(.28,.28,1.58,12),materials.dark,base,0,0,0);hingeDot.rotation.x=Math.PI/2;
+          const cable=tube(machine,[[-3.6,0,0],[-4.05,0,.02],[-4.5,-.2,.1],[-4.8,-.6,.3],[-4.9,-1.3,.5]],.13,materials.dark);const plug=group(machine,-4.95,-1.48,.5);box(plug,0,0,0,.62,.55,.57,materials.shell,true);for(const z of [-.16,.16])box(plug,0,-.45,z,.12,.37,.12,materials.wire);
+          const socket=group(machine,-4.95,-2.16,.5);box(socket,0,-.17,0,.98,.32,.94,materials.trim,true);for(const z of [-.16,.16])box(socket,0,.002,z,.17,.04,.18,materials.dark);
+          const pcb=group(arms[1].arm);box(pcb,1.45,.4,0,2.2,.14,1.05,materials.control,true);for(let i=0;i<5;i++)box(pcb,.65+i*.38,.51,.17,.2,.11,.29,i===2?materials.sensor:materials.dark);for(let i=0;i<4;i++)box(pcb,1.4,.5,-.38+i*.12,1.9,.018,.025,materials.wire);
+          const sensor=box(arms[1].heater,5.95,.25,.48,.28,.18,.25,materials.sensor,true);
+          const flow=group(machine);const path=new T.CatmullRomCurve3([[-4.95,-1.48,.5],[-4.2,-.1,.1],[-3.25,0,.1],[-2,.35,.1],[0,.35,.1],[2.95,.35,.1]].map(v=>new T.Vector3(...v)));const flowmat=new T.MeshBasicMaterial({color:0xffd35f});const sparks=[];for(let i=0;i<13;i++)sparks.push(mesh(new T.BoxGeometry(.12,.12,.12),flowmat,flow));
+          const heatParticles=group(arms[1].heater), dots=[];const hm=new T.MeshBasicMaterial({color:0xffac51});for(let i=0;i<30;i++)dots.push(mesh(new T.BoxGeometry(.09,.09,.09),hm,heatParticles));
+          const hair=group(world), hairLines=[];for(let i=0;i<26;i++){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(61*3),3));const m=new T.LineBasicMaterial({color:[0x613b38,0x8f5543,0xc2865a,0xf0b978,0x734335][i%5]});const l=new T.Line(g,m);l.frustumCulled=false;hair.add(l);hairLines.push(l);}
+          const grid=new T.GridHelper(19,19,0x304864,0x243752);grid.position.y=-2.9;scene.add(grid);
+          const scenes=[
+           [0,5,'POR QUE A CHAPINHA ESQUENTA?','01 / A PERGUNTA','A resposta está escondida nas placas.','Veja o que acontece por dentro.','PLACAS'],
+           [5,11,'DA TOMADA AO CIRCUITO','02 / ENERGIA','A corrente elétrica alimenta o elemento de aquecimento.','A eletricidade percorre o circuito.','ENERGIA ELÉTRICA'],
+           [11,18,'O EFEITO JOULE','03 / RESISTÊNCIA','A resistência transforma energia elétrica em calor.','Elemento aquecedor (modelo ilustrativo).','RESISTÊNCIA'],
+           [18,25,'O CALOR SE ESPALHA','04 / CONDUÇÃO','O calor passa do aquecedor para as placas em contato com o cabelo.','As placas distribuem o calor.','PLACAS AQUECIDAS'],
+           [25,32,'TEMPERATURA SOB CONTROLE','05 / SENSOR','O sensor informa ao circuito quando reduzir ou retomar o aquecimento.','Em modelos com controle eletrônico.','SENSOR'],
+           [32,40,'COMO O CABELO ALISA?','06 / CALOR + PRESSÃO','Calor e tensão reorganizam temporariamente ligações de hidrogênio da queratina.','O efeito tende a desaparecer com a umidade.','MECHA DE CABELO'],
+           [40,45,'ELETRICIDADE → CALOR','07 / RESUMO','Resistência aquece. Placas transferem calor. O cabelo muda de forma.','Calor excessivo pode danificar os fios.','EFEITO JOULE']
+          ];
+          const clamp=x=>Math.max(0,Math.min(1,x)), smooth=x=>{x=clamp(x);return x*x*(3-2*x)};const v=new T.Vector3();
+          function project(o){o.getWorldPosition(v);v.project(cam);return[(v.x*.5+.5)*W,stage.offsetTop+(-v.y*.5+.5)*H]}
+          let last=-1;window.DUR=45;window.render=t=>{t=Math.max(0,Math.min(44.999,t));let n=scenes.findIndex(s=>t>=s[0]&&t<s[1]),S=scenes[n],u=(t-S[0])/(S[1]-S[0]);if(n!==last){$('title').textContent=S[2];$('tag').textContent=S[3];$('caption').textContent=S[4];$('sub').textContent=S[5];$('label').textContent=S[6];$('count').textContent=String(n+1).padStart(2,'0')+'/07';last=n;}
+           $('bar').style.width=(t/45*100)+'%';$('meter').style.display=n===4?'block':'none';$('meter').textContent=(Math.floor(u*6)%2===0?'AQUECENDO':'CONTROLANDO');
+           world.rotation.set(0,.12+.15*Math.sin(t*.44),n===5?.20:.68+.11*Math.sin(t*.3));machine.position.set(0,0,n===5?-2.6+5.2*smooth(u):0);machine.rotation.set(0,0,0);let open=n===0?.25+.11*Math.sin(u*Math.PI):n===5?.035:n===6?.20:.24;let ex=n===2||n===3||n===4? smooth(u*4):0;
+           for(const a of arms){const s=a.s;a.arm.rotation.z=s*open;a.cover.position.y=s*(ex*(n===2?1.48:n===3?.82:1.2));a.cover.position.z=ex*(n===2?-.65:-.35);a.heater.position.y=s*ex*.35;a.plate.position.y=-s*ex*(n===2?.47:n===3?.48:.20);a.cover.visible=n!==4||s===-1;}
+           pcb.visible=n===1||n===4;flow.visible=n===1;socket.visible=n===1;socket.position.y=-2.18+.16*smooth(u*4);plug.position.y=-1.48;for(let i=0;i<sparks.length;i++){sparks[i].position.copy(path.getPoint((i/sparks.length+u*2.7)%1));}
+           const heat=n===0?.1:n===1?.12:n===2?smooth(u*1.8):n===4?.65+.18*Math.sin(u*6*Math.PI):.8;heatMat.emissiveIntensity=heat*1.4;plateMat.emissiveIntensity=(n===3?smooth(u):n>=4?.48:0)*.8;ledMat.emissiveIntensity=n>=1?1:.15;
+           heatParticles.visible=n===3;for(let i=0;i<dots.length;i++){const p=(u*3+i*.137)%1;dots[i].position.set(3.2+(i%10)*.34,.20-p*.65,(Math.floor(i/10)-1)*.35);dots[i].scale.setScalar(.6+.6*Math.sin(Math.PI*p));}
+           hair.visible=n===5; if(n===5){for(let i=0;i<hairLines.length;i++){const a=hairLines[i].geometry.attributes.position;for(let k=0;k<61;k++){const z=-3.4+k*6.8/60;const swept=smooth((machine.position.z-z+.3)/.9),amp=(1-swept)*.29; a.setXYZ(k,1.15+i*.071+amp*Math.sin(z*4.6+i*.23),amp*.72*Math.cos(z*5.2+i*.19),z);}a.needsUpdate=true;}}
+           const width=n===2||n===3?9.2:n===5?10.8:11.1, ht=width*H/W;cam.left=-width/2;cam.right=width/2;cam.top=ht/2;cam.bottom=-ht/2;cam.updateProjectionMatrix();cam.position.set(n===5?1:0, n===5?8:5.5,12);cam.lookAt(n===2||n===3?.5:0,n===5?0:.10,0);scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);R.render(scene,cam);
+           const target=n===0?arms[1].plate.children[0]:n===1?plug:n===2?arms[1].heater.children[1]:n===3?arms[1].plate.children[0]:n===4?sensor:n===5?hairLines[14]:arms[1].heater.children[1];
+           let [x,y]=project(target);if(n===5){v.set(2.0,0,2.1);world.localToWorld(v);v.project(cam);x=(v.x*.5+.5)*W;y=stage.offsetTop+(-v.y*.5+.5)*H;}
+           const lx=W*(n===1?.28:n===5?.65:.68),ly=stage.offsetTop+H*(n===1?.78:.88);$('label').style.left=lx+'px';$('label').style.top=ly+'px';$('leader').setAttribute('d',`M${x} ${y} L${x} ${ly-18} L${lx} ${ly-18}`);$('dot').setAttribute('cx',x);$('dot').setAttribute('cy',y);
+          };window.render(0);window.READY=true;
+          </script></body></html>
+          HTML
+          cat > films/chapinha-3d/beat.py <<'PY'
+          import numpy as np
+          from scipy.io.wavfile import write
+          from scipy.signal import sosfilt,butter
+          SR=48000; N=45*SR; audio=np.zeros((N,2),np.float32);rng=np.random.default_rng(921)
+          def add(t,v,pan=0,vol=1):
+              s=int(t*SR);n=min(len(v),N-s)
+              if n>0:audio[s:s+n,0]+=v[:n]*vol*(1-pan*.45);audio[s:s+n,1]+=v[:n]*vol*(1+pan*.45)
+          def tt(d):return np.arange(round(d*SR))/SR
+          def tone(m,d):
+              x=tt(d);f=440*2**((m-69)/12);env=np.minimum(1,x/.012)*np.exp(-x/ max(.07,d*.40))*np.minimum(1,(d-x)/.035);return (np.sin(2*np.pi*f*x)+.22*np.sin(4*np.pi*f*x)+.12*np.sin(6*np.pi*f*x))*env
+          beat=.625
+          for j in range(72):
+              t=j*beat;x=tt(.24);kick=np.sin(2*np.pi*(49*x+28*.035*(1-np.exp(-x/.035))))*np.exp(-x/.065); 
+              if j%4 in [0,2]:add(t,kick,vol=.39)
+              if j%4 in [1,3]:
+                  x=tt(.17);sn=sosfilt(butter(2,[1200,8000],btype='bandpass',fs=SR,output='sos'),rng.standard_normal(len(x)))*np.exp(-x/.045);add(t,sn,vol=.19)
+              for off in [0,.5]:
+                  x=tt(.065);hh=sosfilt(butter(2,6500,btype='highpass',fs=SR,output='sos'),rng.standard_normal(len(x)))*np.exp(-x/.015);add(t+off*beat,hh,pan=.45 if off else -.35,vol=.055)
+              chords=[[48,55,63,67],[44,51,60,63],[51,58,65,67],[46,53,60,65]];ch=chords[(j//4)%4]
+              if j%4==0:
+                  for k,m in enumerate(ch[1:]):add(t+k*.025,tone(m,1.8),pan=(k-1)*.45,vol=.065)
+              add(t,tone(ch[0]-12,.48),vol=.19)
+              if j%2==0 or j%4==3:
+                  m=ch[1+(j%3)]+12;v=tone(m,.24);add(t+.30,v,pan=.3,vol=.045);add(t+.51,v,pan=-.4,vol=.018)
+          audio*=np.minimum(1,np.arange(N)/(.30*SR))[:,None];audio*=np.minimum(1,(N-np.arange(N))/(.65*SR))[:,None];audio=np.tanh(audio*1.5)*.82;write('beat.wav',SR,(audio*32767).astype(np.int16))
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('core/render/browser.mjs')
+          s=p.read_text()
+          p.write_text(s.replace("'--enable-gpu',", "'--enable-gpu', '--enable-unsafe-swiftshader',"))
+          PY
+          (cd films/chapinha-3d && /usr/bin/python3 beat.py)
+      - name: Conferir sete cenas
+        run: |
+          node core/render/still.mjs films/chapinha-3d 2 8 15 22 28 36 43 --size 1080x1920 --out resultado/previews
+      - name: Renderizar 45 segundos pelo Lemo
+        run: |
+          node core/render/video.mjs films/chapinha-3d --fps 30 --workers 2 --size 1080x1920 --out films/chapinha-3d/video.mp4
+      - name: Finalizar MP4 com musica
+        run: |
+          ffmpeg -y -loglevel error -i films/chapinha-3d/video.mp4 -i films/chapinha-3d/beat.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -af loudnorm=I=-14:TP=-1.5:LRA=11 -ar 48000 -t 45 -movflags +faststart resultado/Conhecimento_em_Bits_Chapinha_3D.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration -of json resultado/Conhecimento_em_Bits_Chapinha_3D.mp4 > resultado/validacao.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('resultado/validacao.json'))
+          assert abs(float(d['format']['duration'])-45)<0.15, d
+          assert any(s.get('width')==1080 and s.get('height')==1920 and s.get('r_frame_rate')=='30/1' for s in d['streams']),d
+          assert any(s.get('codec_name')=='aac' for s in d['streams']),d
+          print(d)
+          PY
+          cat > resultado/FONTES.txt <<'TXT'
+          Modelo ilustrativo de chapinha; geometria e fluxo de calor esquematicos.
+          Lemo-Opuscar: motor original de captura e renderizacao; cena e trilha originais deste projeto.
+          Controle termico e elementos de aquecimento: https://patents.google.com/patent/EP3729229B1/en
+          Alisamento temporario e ligacoes de hidrogenio: https://pmc.ncbi.nlm.nih.gov/articles/PMC8280444/
+          TXT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chapinha-3D-45s
+          path: resultado/
+          if-no-files-found: error
