@@ -1,0 +1,112 @@
+name: Fuzil - Fisica 3D - Conhecimento em Bits
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LEMO_ANGLE: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright-core install --with-deps chromium-headless-shell
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-numpy python3-scipy
+      - name: Montar filme 3D e trilha original
+        run: |
+          mkdir -p films/fuzil-3d resultado/previews
+          cat > films/fuzil-3d/index.html <<'HTML'
+          <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
+          *{box-sizing:border-box}body{margin:0;background:#0e1329;color:#fff1c2;overflow:hidden;font-family:Georgia,serif}#stage{position:absolute;inset:0}canvas{width:100%;height:100%;image-rendering:pixelated;display:block}#top{position:absolute;top:7%;left:5%;right:5%;display:flex;align-items:center;gap:2vw;font:bold 2.8vw monospace}#top b{background:#f9ce48;color:#191827;padding:1vw 2vw;border:2px solid #fff1b0}#ticks{flex:1;height:2.5vw;background:repeating-linear-gradient(90deg,#53627a 0 2%,transparent 2% 3%);border-bottom:2px solid #8990a1}#fill{height:100%;width:0;background:repeating-linear-gradient(90deg,#f8d157 0 2%,transparent 2% 3%)}#title{position:absolute;top:12%;left:5%;right:5%;text-align:center;font:bold 5.8vw/1.04 Georgia,serif;letter-spacing:-.025em;color:#201826;background:#f9e6a8;padding:2vw 4vw;border:solid #eeb94b;border-width:5px 8px;box-shadow:0 0 0 3px #352920,5px 7px #050916}#title:before,#title:after{content:'';position:absolute;top:0;bottom:0;width:1.5vw;background:repeating-linear-gradient(135deg,#533629 0 4px,#e3b842 4px 8px)}#title:before{left:0}#title:after{right:0}#note{position:absolute;left:8%;right:8%;bottom:14%;text-align:center;font:bold 4.4vw/1.16 Georgia;color:#fff4d4;text-shadow:2px 3px #080b18;background:#11192ce8;padding:2.6vw 2vw;border-top:2px solid #cda34c;border-bottom:2px solid #cda34c}#tag{position:absolute;left:8%;top:69%;background:#fff0bc;color:#302222;font:bold 3.2vw Georgia;padding:.9vw 1.7vw;border:2px solid #cba043;box-shadow:3px 3px #080c19}#brand{position:absolute;bottom:8%;width:100%;text-align:center;color:#dfd2a0;font:bold 2.8vw monospace;letter-spacing:.11em}#sub{position:absolute;bottom:5.3%;width:100%;text-align:center;font:2vw monospace;color:#a3abc0}#grain{position:absolute;inset:0;opacity:.1;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,#050814 3px 4px)}
+          </style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script></head><body><div id="stage"></div><div id="grain"></div><div id="top"><b id="counter"></b><div id="ticks"><div id="fill"></div></div><b>FÍSICA</b></div><div id="title"></div><div id="tag"></div><div id="note"></div><div id="brand">▦ CONHECIMENTO EM BITS</div><div id="sub">MODELO ILUSTRATIVO • SEM ESCALA</div><script type="module">
+          import * as T from 'three';
+          import {PX, texOf, ramp, fbm} from '/styles/hd-2d/demo/px.js';
+          import {makePost} from '/core/three/post.js';
+          const $=id=>document.getElementById(id), W=360,H=640;const R=new T.WebGLRenderer({antialias:false});R.setSize(W,H,false);R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.25;$('stage').appendChild(R.domElement);
+          const scene=new T.Scene();scene.background=new T.Color(0x0e1329);const camera=new T.PerspectiveCamera(37,W/H,.1,100);
+          scene.add(new T.HemisphereLight(0xffe3a9,0x40578c,2.4));function light(c,i,x,y,z){const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l)}light(0xffd79a,3.1,-3,8,6);light(0x91b7fa,2,5,2,-7);
+          const post=makePost(R,scene,camera,W,H,{ssaa:1,ao:false});post.dof.maxCoc=0;post.bloom.strength=.11;
+          function texture(colors,seed){const p=new PX(96,96),r=ramp(colors,.8);p.fill((x,y)=>r(.49+.25*(fbm(x*.15,y*.15,seed)-.4)+.10*Math.sin(y*.7),x,y));return texOf(p.done(),{repeat:[2,2]})}
+          function mat(colors,seed){return new T.MeshStandardMaterial({map:texture(colors,seed),roughness:.82,metalness:.18,flatShading:true})}
+          const iron=mat(['#354055','#69768c','#a9b4c2'],12),dark=mat(['#171b29','#303b4c','#647188'],20),wood=mat(['#633b26','#9a6138','#c68c54'],6),gold=mat(['#a65a22','#d99f38','#ffe19b'],9),blue=mat(['#254d83','#487fb5','#a3daf0'],18),red=mat(['#8f3d33','#d26642','#f9a672'],27);
+          function group(parent){const g=new T.Group();parent.add(g);return g}function mesh(p,g,m,x=0,y=0,z=0){const a=new T.Mesh(g,m);a.position.set(x,y,z);p.add(a);return a}function box(p,m,x,y,z,a,b,c){return mesh(p,new T.BoxGeometry(a,b,c),m,x,y,z)}function shape(p,m,points,depth){const s=new T.Shape();points.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();const g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelThickness:.035,bevelSize:.035,bevelSegments:1});g.translate(0,0,-depth/2);return mesh(p,g,m)}function cyl(p,m,x,y,z,r,len){const a=mesh(p,new T.CylinderGeometry(r,r,len,16),m,x,y,z);a.rotation.z=Math.PI/2;return a}
+          // Solid, nonfunctional museum silhouette: no internals, dimensions or moving weapon parts.
+          const exhibit=group(scene);shape(exhibit,wood,[[-3.4,.42],[-2.2,.42],[-1.7,.1],[-2,-.28],[-3.4,-.6]],.46);shape(exhibit,dark,[[-1.9,.42],[.95,.42],[1.1,.05],[.7,-.34],[-1.65,-.34],[-1.9,-.12]],.56);shape(exhibit,wood,[[.75,.30],[2.2,.3],[2.3,.09],[2.1,-.27],[.8,-.24]],.52);cyl(exhibit,iron,2.85,.12,0,.115,1.45);shape(exhibit,dark,[[-1.28,-.27],[-.88,-.3],[-1.05,-1.01],[-1.45,-1.04]],.35);shape(exhibit,dark,[[-.3,-.3],[.23,-.3],[.37,-.93],[-.08,-1.02]],.4);for(let i=0;i<12;i++)box(exhibit,iron,-1.65+i*.19,.29,.302,.12,.025,.013);box(exhibit,iron,-.65,.1,.306,.82,.18,.035);box(exhibit,iron,-.65,.1,-.306,.82,.18,.035);for(const x of [-1.55,-.05,.6])for(const z of [-.31,.31]){const s=mesh(exhibit,new T.SphereGeometry(.055,8,6),iron,x,-.14,z);s.scale.z=.28}box(exhibit,dark,-3.4,-.08,0,.12,1.05,.48);exhibit.rotation.z=.60;
+          const base=group(scene);const platform=mesh(base,new T.CylinderGeometry(2.4,2.55,.18,48),dark,0,-1.35,0);const ring=mesh(base,new T.TorusGeometry(2.28,.025,6,64),gold,0,-1.24,0);ring.rotation.x=Math.PI/2;
+          const physics=group(scene);const ballA=mesh(physics,new T.SphereGeometry(.64,24,16),gold),ballB=mesh(physics,new T.SphereGeometry(.64,24,16),blue);const track=box(physics,iron,0,-.73,0,6.4,.14,1.65);for(let i=0;i<15;i++)box(physics,dark,-3+i*.43,-.65,.75,.035,.012,.15);const vectors=group(physics);for(const d of [-1,1]){const ar=new T.ArrowHelper(new T.Vector3(d,0,0),new T.Vector3(d*.85,.92,0),1.45,d<0?0xffb557:0x8bdcff,.35,.23);vectors.add(ar)}
+          const energy=group(scene);const core=mesh(energy,new T.IcosahedronGeometry(.72,2),gold);const rings=[];for(let i=0;i<3;i++){const r=mesh(energy,new T.TorusGeometry(1.15+i*.27,.055,8,60),i%2?red:gold);rings.push(r)}const particles=[];for(let i=0;i<40;i++){const m=new T.MeshBasicMaterial({color:[0xeaa04a,0xffe5a0,0xb1d6ff][i%3]});particles.push(mesh(energy,new T.BoxGeometry(.07,.07,.07),m))}
+          const backdrop=group(scene);for(let i=0;i<65;i++){const x=Math.sin(i*127.1)*8,y=Math.cos(i*39.7)*8;box(backdrop,new T.MeshBasicMaterial({color:i%3===0?0x374a64:0x222e49}),x,y,-6,.027,.027,.027)}
+          const S=[[0,5,'A FÍSICA DE UM FUZIL','OBJETO HISTÓRICO','Toda máquina obedece às leis da energia.'],[5,10,'ENERGIA SE TRANSFORMA','ENERGIA','Energia química pode virar calor e movimento.'],[10,16,'FORÇA E MOVIMENTO','DEMONSTRAÇÃO','Uma força pode alterar a velocidade de um corpo.'],[16,22,'AÇÃO E REAÇÃO','3ª LEI DE NEWTON','Forças aparecem aos pares, em sentidos opostos.'],[22,28,'ENERGIA TEM CONSEQUÊNCIAS','SEGURANÇA','Armas exigem controle e responsabilidade.']];
+          const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};window.DUR=28;window.render=t=>{t=Math.min(27.999,Math.max(0,t));const n=S.findIndex(s=>t>=s[0]&&t<s[1]),s=S[n],u=(t-s[0])/(s[1]-s[0]);$('title').textContent=s[2];$('tag').textContent=s[3];$('note').textContent=s[4];$('counter').textContent='0'+(n+1)+' / 05';$('fill').style.width=(t/28*100)+'%';exhibit.visible=base.visible=n===0||n===4;energy.visible=n===1;physics.visible=n===2||n===3;exhibit.rotation.set(.09*Math.sin(t),.2+.24*Math.sin(t*.58),.77-.12*Math.sin(t*.7));exhibit.position.y=.28;exhibit.scale.setScalar(n===4?.88:1);base.rotation.y=t*.2;core.rotation.set(t*.6,t*.9,t*.35);for(let i=0;i<3;i++){rings[i].rotation.set(t*.36+i*1.1,t*.5+i*.7,t*.2);rings[i].scale.setScalar(1+.09*Math.sin(t*4+i))}for(let i=0;i<particles.length;i++){const p=(u*2+i*.171)%1, a=i*2.39996;particles[i].position.set(Math.cos(a)*p*2,Math.sin(a)*p*2,Math.sin(i*4.1)*p);particles[i].scale.setScalar(.4+.6*Math.sin(p*Math.PI))}const q=smooth(u);ballA.position.set(n===2?-2+3.1*q:-.68-1.8*q,0,0);ballB.visible=n===3;ballB.position.set(.68+1.8*q,0,0);ballA.rotation.z=-q*4;ballB.rotation.z=q*4;vectors.visible=n===3;physics.rotation.y=.18+.18*Math.sin(t*.45);const close=n===0?12.8-1.5*q:n===4?12.5+q:n===1?9.4:11.7;camera.position.set(.7*Math.sin(t*.45),1.5+.65*Math.cos(t*.43),close);camera.lookAt(0,.0,0);post.composer.render();};window.render(0);window.READY=true;
+          </script></body></html>
+          HTML
+          cat > films/fuzil-3d/beat.py <<'PY'
+          import numpy as np
+          from scipy.io.wavfile import write
+          from scipy.signal import sosfilt,butter
+          SR=48000; N=28*SR; audio=np.zeros((N,2),np.float32);rng=np.random.default_rng(921)
+          def add(t,v,pan=0,vol=1):
+              s=int(t*SR);n=min(len(v),N-s)
+              if n<=0:return
+              if n>0:audio[s:s+n,0]+=v[:n]*vol*(1-pan*.45);audio[s:s+n,1]+=v[:n]*vol*(1+pan*.45)
+          def tt(d):return np.arange(round(d*SR))/SR
+          def tone(m,d):
+              x=tt(d);f=440*2**((m-69)/12);env=np.minimum(1,x/.012)*np.exp(-x/ max(.07,d*.40))*np.minimum(1,(d-x)/.035);return (np.sin(2*np.pi*f*x)+.22*np.sin(4*np.pi*f*x)+.12*np.sin(6*np.pi*f*x))*env
+          beat=.625
+          for j in range(72):
+              t=j*beat;x=tt(.24);kick=np.sin(2*np.pi*(49*x+28*.035*(1-np.exp(-x/.035))))*np.exp(-x/.065); 
+              if j%4 in [0,2]:add(t,kick,vol=.39)
+              if j%4 in [1,3]:
+                  x=tt(.17);sn=sosfilt(butter(2,[1200,8000],btype='bandpass',fs=SR,output='sos'),rng.standard_normal(len(x)))*np.exp(-x/.045);add(t,sn,vol=.19)
+              for off in [0,.5]:
+                  x=tt(.065);hh=sosfilt(butter(2,6500,btype='highpass',fs=SR,output='sos'),rng.standard_normal(len(x)))*np.exp(-x/.015);add(t+off*beat,hh,pan=.45 if off else -.35,vol=.055)
+              chords=[[48,55,63,67],[44,51,60,63],[51,58,65,67],[46,53,60,65]];ch=chords[(j//4)%4]
+              if j%4==0:
+                  for k,m in enumerate(ch[1:]):add(t+k*.025,tone(m,1.8),pan=(k-1)*.45,vol=.065)
+              add(t,tone(ch[0]-12,.48),vol=.19)
+              if j%2==0 or j%4==3:
+                  m=ch[1+(j%3)]+12;v=tone(m,.24);add(t+.30,v,pan=.3,vol=.045);add(t+.51,v,pan=-.4,vol=.018)
+          audio*=np.minimum(1,np.arange(N)/(.30*SR))[:,None];audio*=np.minimum(1,(N-np.arange(N))/(.65*SR))[:,None];audio=np.tanh(audio*1.5)*.82;write('beat.wav',SR,(audio*32767).astype(np.int16))
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('core/render/browser.mjs')
+          s=p.read_text()
+          p.write_text(s.replace("'--enable-gpu',", "'--enable-gpu', '--enable-unsafe-swiftshader',"))
+          PY
+          (cd films/fuzil-3d && /usr/bin/python3 beat.py)
+      - name: Conferir cinco cenas
+        run: |
+          node core/render/still.mjs films/fuzil-3d 2 7 13 19 25 --size 1080x1920 --out resultado/previews
+      - name: Renderizar 28 segundos pelo Lemo
+        run: |
+          node core/render/video.mjs films/fuzil-3d --fps 30 --workers 2 --size 1080x1920 --out films/fuzil-3d/video.mp4
+      - name: Finalizar MP4 com musica
+        run: |
+          ffmpeg -y -loglevel error -i films/fuzil-3d/video.mp4 -i films/fuzil-3d/beat.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -af loudnorm=I=-14:TP=-1.5:LRA=11 -ar 48000 -t 28 -movflags +faststart resultado/Conhecimento_em_Bits_Fuzil_Fisica_3D.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration -of json resultado/Conhecimento_em_Bits_Fuzil_Fisica_3D.mp4 > resultado/validacao.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('resultado/validacao.json'))
+          assert abs(float(d['format']['duration'])-28)<0.15, d
+          assert any(s.get('width')==1080 and s.get('height')==1920 and s.get('r_frame_rate')=='30/1' for s in d['streams']),d
+          assert any(s.get('codec_name')=='aac' for s in d['streams']),d
+          print(d)
+          PY
+          cat > resultado/FONTES.txt <<'TXT'
+          Exposicao ilustrativa: forma externa nao funcional; demonstracoes separadas de principios fisicos gerais.
+          Lemo-Opuscar: core/render, core/three/post.js, styles/hd-2d/demo/px.js. Cena e beat originais.
+          TXT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fuzil-Fisica-3D-28s
+          path: resultado/
+          if-no-files-found: error
